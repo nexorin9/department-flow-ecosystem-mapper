@@ -1,0 +1,59 @@
+# Environment and secrets
+.env
+.env.local
+.env.*.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.venv/
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Node.js
+node_modules/
+dist/
+build/
+*.js.map
+
+# Testing and coverage
+.pytest_cache/
+.coverage
+coverage/
+*.cover
+
+# Linting
+.ruff_cache/
+.mypy_cache/
+*.lint
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project specific
+data/*.csv
+data/*.xlsx
+data/*.json
+logs/
+output/
+*.log
+*.tmp
+*.temp
+temp/
+
+# Round metadata (not project files)
+score.json

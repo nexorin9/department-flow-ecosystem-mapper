@@ -1,0 +1,46 @@
+# Department Flow Ecosystem Mapper - Docker Compose
+version: '3.8'
+
+services:
+  # FastAPI 后端服务
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dfm-api
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONPATH=/app/src
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - API_BASE_URL=http://localhost:8000
+    volumes:
+      # 挂载 output 目录用于保存生成的图表和报告
+      - ./output:/app/output
+      # 挂载 data 目录用于读取数据
+      - ./data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # 可选：PostgreSQL 用于存储分析结果
+  # 取消注释以下内容以启用数据库支持
+  # postgres:
+  #   image: postgres:15-alpine
+  #   container_name: dfm-postgres
+  #   environment:
+  #     - POSTGRES_USER=dfm
+  #     - POSTGRES_PASSWORD=dfm_password
+  #     - POSTGRES_DB=dfm_analysis
+  #   ports:
+  #     - "5432:5432"
+  #   volumes:
+  #     - postgres_data:/var/lib/postgresql/data
+  #   restart: unless-stopped
+
+# volumes:
+#   postgres_data:

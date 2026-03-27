@@ -1,0 +1,67 @@
+# Git
+.git
+.gitignore
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.so
+*.egg
+*.egg-info
+dist
+build
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.benchmarks
+
+# Virtual environments
+venv
+.venv
+env
+.env
+
+# Node
+node_modules
+npm-debug.log
+yarn-error.log
+
+# IDE
+.idea
+.vscode
+*.swp
+*.swo
+
+# Testing
+.coverage
+htmlcov
+.tox
+
+# Documentation
+*.md
+!README.md
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project specific (runtime data)
+output
+logs
+*.log
+*.tmp
+*.temp
+
+# TypeScript
+dist
+
+# Round metadata (not for container)
+score.json
+progress.txt
+ideas.md
+research.md
+task.json
+CLAUDE.md

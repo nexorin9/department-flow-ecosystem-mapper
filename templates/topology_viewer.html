@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>科室流转生态拓扑图 - 交互式可视化</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft YaHei", sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            color: #eee;
+        }
+
+        .header {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 16px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .header h1 {
+            font-size: 20px;
+            font-weight: 600;
+            color: #fff;
+        }
+
+        .header .subtitle {
+            font-size: 12px;
+            color: #888;
+            margin-top: 4px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+
+        .btn-primary {
+            background: #3498db;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #2980b9;
+        }
+
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .main-container {
+            display: flex;
+            height: calc(100vh - 70px);
+        }
+
+        .graph-container {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+        }
+
+        #topology-graph {
+            width: 100%;
+            height: 100%;
+        }
+
+        .sidebar {
+            width: 320px;
+            background: rgba(0, 0, 0, 0.3);
+            border-left: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        .sidebar h2 {
+            font-size: 16px;
+            margin-bottom: 16px;
+            color: #fff;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            padding-bottom: 12px;
+        }
+
+        .legend {
+            margin-bottom: 24px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 13px;
+        }
+
+        .legend-color {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            margin-right: 10px;
+            flex-shrink: 0;
+        }
+
+        .legend-color.top-predator { background: #e74c3c; }
+        .legend-color.endangered { background: #3498db; }
+        .legend-color.bridge { background: #f39c12; }
+        .legend-color.normal { background: #95a5a6; }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+
+        .stat-card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: 700;
+            color: #3498db;
+        }
+
+        .stat-label {
+            font-size: 11px;
+            color: #888;
+            margin-top: 4px;
+        }
+
+        .detail-panel {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            padding: 16px;
+            display: none;
+        }
+
+        .detail-panel.active {
+            display: block;
+        }
+
+        .detail-panel h3 {
+            font-size: 15px;
+            color: #fff;
+            margin-bottom: 12px;
+        }
+
+        .detail-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            font-size: 13px;
+        }
+
+        .detail-row:last-child {
+            border-bottom: none;
+        }
+
+        .detail-label {
+            color: #888;
+        }
+
+        .detail-value {
+            color: #fff;
+            font-weight: 500;
+        }
+
+        .detail-value.niche-top { color: #e74c3c; }
+        .detail-value.niche-endangered { color: #3498db; }
+        .detail-value.niche-bridge { color: #f39c12; }
+        .detail-value.niche-normal { color: #95a5a6; }
+
+        .instruction {
+            background: rgba(52, 152, 219, 0.1);
+            border: 1px solid rgba(52, 152, 219, 0.3);
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 20px;
+            font-size: 12px;
+            color: #888;
+        }
+
+        .instruction strong {
+            color: #3498db;
+        }
+
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+        }
+
+        .loading-spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid rgba(255, 255, 255, 0.1);
+            border-top-color: #3498db;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 16px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .error-message {
+            background: rgba(231, 76, 60, 0.1);
+            border: 1px solid rgba(231, 76, 60, 0.3);
+            border-radius: 8px;
+            padding: 16px;
+            color: #e74c3c;
+            text-align: center;
+        }
+
+        /* Tooltip */
+        .tooltip {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.85);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 6px;
+            padding: 10px 14px;
+            font-size: 12px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s;
+            z-index: 1000;
+            max-width: 200px;
+        }
+
+        .tooltip.visible {
+            opacity: 1;
+        }
+
+        .tooltip-title {
+            font-weight: 600;
+            color: #fff;
+            margin-bottom: 6px;
+        }
+
+        .tooltip-content {
+            color: #ccc;
+        }
+
+        /* Node styles */
+        .node {
+            cursor: pointer;
+            transition: filter 0.2s;
+        }
+
+        .node:hover {
+            filter: brightness(1.2);
+        }
+
+        .node-label {
+            font-size: 11px;
+            fill: #fff;
+            text-anchor: middle;
+            pointer-events: none;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+        }
+
+        .link {
+            stroke: #555;
+            stroke-opacity: 0.6;
+            fill: none;
+        }
+
+        .link-arrow {
+            fill: #555;
+            fill-opacity: 0.6;
+        }
+
+        /* Zoom controls */
+        .zoom-controls {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .zoom-btn {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #fff;
+            font-size: 20px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .zoom-btn:hover {
+            background: rgba(0, 0, 0, 0.8);
+        }
+
+        .community-legend {
+            margin-top: 16px;
+            padding-top: 16px;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .community-legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 6px;
+            font-size: 12px;
+        }
+
+        .community-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+            margin-right: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div>
+            <h1>科室流转生态拓扑图</h1>
+            <div class="subtitle">基于生态学指标的科室患者流转可视化分析</div>
+        </div>
+        <div class="controls">
+            <button class="btn btn-primary" onclick="loadTopology()">刷新数据</button>
+            <button class="btn btn-secondary" onclick="resetZoom()">重置视图</button>
+        </div>
+    </div>
+
+    <div class="main-container">
+        <div class="graph-container">
+            <svg id="topology-graph"></svg>
+            <div class="zoom-controls">
+                <button class="zoom-btn" onclick="zoomIn()">+</button>
+                <button class="zoom-btn" onclick="zoomOut()">-</button>
+            </div>
+            <div class="tooltip" id="tooltip"></div>
+            <div class="loading" id="loading">
+                <div class="loading-spinner"></div>
+                <div>加载拓扑数据...</div>
+            </div>
+        </div>
+
+        <div class="sidebar">
+            <h2>图例</h2>
+            <div class="legend">
+                <div class="legend-item">
+                    <div class="legend-color top-predator"></div>
+                    <span>顶级捕食者（出度高）</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color endangered"></div>
+                    <span>濒危物种（入度高）</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color bridge"></div>
+                    <span>桥梁科室（中介中心性高）</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color normal"></div>
+                    <span>普通科室</span>
+                </div>
+            </div>
+
+            <div class="instruction">
+                <strong>操作提示：</strong><br>
+                • 拖拽节点可调整位置<br>
+                • 滚轮缩放视图<br>
+                • 点击节点查看详情<br>
+                • 悬停边查看流转量
+            </div>
+
+            <h2>网络统计</h2>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-value" id="stat-nodes">-</div>
+                    <div class="stat-label">科室数量</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="stat-edges">-</div>
+                    <div class="stat-label">流转关系</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="stat-density">-</div>
+                    <div class="stat-label">网络密度</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="stat-clustering">-</div>
+                    <div class="stat-label">聚类系数</div>
+                </div>
+            </div>
+
+            <div class="community-legend" id="community-legend" style="display: none;">
+                <h2>社区划分</h2>
+            </div>
+
+            <div class="detail-panel" id="detail-panel">
+                <h3>科室详情</h3>
+                <div class="detail-row">
+                    <span class="detail-label">科室名称</span>
+                    <span class="detail-value" id="detail-name">-</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">生态位</span>
+                    <span class="detail-value" id="detail-niche">-</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">入度（流入）</span>
+                    <span class="detail-value" id="detail-in-degree">-</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">出度（流出）</span>
+                    <span class="detail-value" id="detail-out-degree">-</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">PageRank</span>
+                    <span class="detail-value" id="detail-pagerank">-</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">中介中心性</span>
+                    <span class="detail-value" id="detail-betweenness">-</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">所属社区</span>
+                    <span class="detail-value" id="detail-community">-</span>
+                </div>
+            </div>
+
+            <div id="error-container"></div>
+        </div>
+    </div>
+
+    <script>
+        // Global state
+        let svg, g, simulation, zoom;
+        let topologyData = null;
+        let nodeData = {};
+        let edgeData = [];
+
+        // Constants
+        const NICHE_COLORS = {
+            '顶级捕食者': '#e74c3c',
+            '濒危物种': '#3498db',
+            '桥梁科室': '#f39c12',
+            '普通科室': '#95a5a6'
+        };
+
+        const COMMUNITY_COLORS = [
+            '#e74c3c', '#3498db', '#2ecc71', '#9b59b6',
+            '#f1c40f', '#1abc9c', '#e67e22', '#34495e'
+        ];
+
+        // Initialize the visualization
+        function init() {
+            const container = document.querySelector('.graph-container');
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+
+            svg = d3.select('#topology-graph')
+                .attr('width', width)
+                .attr('height', height);
+
+            // Create zoom behavior
+            zoom = d3.zoom()
+                .scaleExtent([0.1, 4])
+                .on('zoom', (event) => {
+                    g.attr('transform', event.transform);
+                });
+
+            svg.call(zoom);
+
+            // Create main group for zooming/panning
+            g = svg.append('g');
+
+            // Arrow marker for directed edges
+            svg.append('defs').append('marker')
+                .attr('id', 'arrowhead')
+                .attr('viewBox', '-0 -5 10 10')
+                .attr('refX', 20)
+                .attr('refY', 0)
+                .attr('orient', 'auto')
+                .attr('markerWidth', 6)
+                .attr('markerHeight', 6)
+                .append('path')
+                .attr('d', 'M 0,-5 L 10,0 L 0,5')
+                .attr('class', 'link-arrow');
+
+            // Load data
+            loadTopology();
+        }
+
+        // Load topology data from API
+        async function loadTopology() {
+            showLoading(true);
+            hideError();
+
+            try {
+                const response = await fetch('/api/ecology/topology');
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || '获取拓扑数据失败');
+                }
+
+                topologyData = await response.json();
+                renderTopology(topologyData);
+                updateStats(topologyData);
+                updateCommunityLegend(topologyData.communities);
+
+            } catch (error) {
+                showError(error.message);
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        // Render the topology graph
+        function renderTopology(data) {
+            // Clear existing elements
+            g.selectAll('*').remove();
+
+            if (!data.nodes || data.nodes.length === 0) {
+                showError('暂无拓扑数据，请先上传转科数据并执行分析');
+                return;
+            }
+
+            // Build lookup tables
+            nodeData = {};
+            data.nodes.forEach(node => {
+                nodeData[node.id] = node;
+            });
+
+            // Find max weight for scaling
+            const maxWeight = Math.max(...data.edges.map(e => e.weight), 1);
+
+            // Create force simulation
+            simulation = d3.forceSimulation(data.nodes)
+                .force('link', d3.forceLink(data.edges)
+                    .id(d => d.id)
+                    .distance(120)
+                    .strength(0.5))
+                .force('charge', d3.forceManyBody().strength(-400))
+                .force('center', d3.forceCenter(
+                    document.querySelector('.graph-container').clientWidth / 2,
+                    document.querySelector('.graph-container').clientHeight / 2
+                ))
+                .force('collision', d3.forceCollide().radius(d => d.size + 20));
+
+            // Create edges
+            const link = g.append('g')
+                .attr('class', 'links')
+                .selectAll('line')
+                .data(data.edges)
+                .enter()
+                .append('line')
+                .attr('class', 'link')
+                .attr('stroke-width', d => 1 + (d.weight / maxWeight) * 4)
+                .attr('marker-end', 'url(#arrowhead)')
+                .on('mouseover', function(event, d) {
+                    showEdgeTooltip(event, d);
+                })
+                .on('mouseout', hideTooltip);
+
+            // Create node groups
+            const node = g.append('g')
+                .attr('class', 'nodes')
+                .selectAll('g')
+                .data(data.nodes)
+                .enter()
+                .append('g')
+                .attr('class', 'node')
+                .call(d3.drag()
+                    .on('start', dragStarted)
+                    .on('drag', dragged)
+                    .on('end', dragEnded))
+                .on('click', function(event, d) {
+                    showNodeDetail(d);
+                });
+
+            // Add circles for nodes
+            node.append('circle')
+                .attr('r', d => d.size || 20)
+                .attr('fill', d => NICHE_COLORS[d.niche] || NICHE_COLORS['普通科室'])
+                .attr('stroke', '#fff')
+                .attr('stroke-width', 2);
+
+            // Add labels
+            node.append('text')
+                .attr('class', 'node-label')
+                .attr('dy', d => (d.size || 20) + 14)
+                .text(d => d.label);
+
+            // Update positions on tick
+            simulation.on('tick', () => {
+                link
+                    .attr('x1', d => d.source.x)
+                    .attr('y1', d => d.source.y)
+                    .attr('x2', d => d.target.x)
+                    .attr('y2', d => d.target.y);
+
+                node.attr('transform', d => `translate(${d.x},${d.y})`);
+            });
+        }
+
+        // Drag functions
+        function dragStarted(event, d) {
+            if (!event.active) simulation.alphaTarget(0.3).restart();
+            d.fx = d.x;
+            d.fy = d.y;
+        }
+
+        function dragged(event, d) {
+            d.fx = event.x;
+            d.fy = event.y;
+        }
+
+        function dragEnded(event, d) {
+            if (!event.active) simulation.alphaTarget(0);
+            d.fx = null;
+            d.fy = null;
+        }
+
+        // Show node details
+        function showNodeDetail(node) {
+            const panel = document.getElementById('detail-panel');
+            panel.classList.add('active');
+
+            document.getElementById('detail-name').textContent = node.label;
+
+            const nicheEl = document.getElementById('detail-niche');
+            nicheEl.textContent = node.niche || '普通科室';
+            nicheEl.className = 'detail-value';
+            if (node.niche === '顶级捕食者') nicheEl.classList.add('niche-top');
+            else if (node.niche === '濒危物种') nicheEl.classList.add('niche-endangered');
+            else if (node.niche === '桥梁科室') nicheEl.classList.add('niche-bridge');
+            else nicheEl.classList.add('niche-normal');
+
+            document.getElementById('detail-in-degree').textContent = node.in_degree || 0;
+            document.getElementById('detail-out-degree').textContent = node.out_degree || 0;
+            document.getElementById('detail-pagerank').textContent = (node.pagerank || 0).toFixed(4);
+            document.getElementById('detail-betweenness').textContent = (node.betweenness_centrality || 0).toFixed(4);
+
+            const communityEl = document.getElementById('detail-community');
+            if (node.community !== undefined) {
+                communityEl.textContent = `社区 ${parseInt(node.community) + 1}`;
+            } else {
+                communityEl.textContent = '-';
+            }
+        }
+
+        // Show edge tooltip
+        function showEdgeTooltip(event, edge) {
+            const tooltip = document.getElementById('tooltip');
+            tooltip.innerHTML = `
+                <div class="tooltip-title">${edge.source} → ${edge.target}</div>
+                <div class="tooltip-content">
+                    转科患者数量: <strong>${edge.weight}</strong> 人
+                </div>
+            `;
+            tooltip.style.left = (event.pageX + 10) + 'px';
+            tooltip.style.top = (event.pageY - 10) + 'px';
+            tooltip.classList.add('visible');
+        }
+
+        // Hide tooltip
+        function hideTooltip() {
+            document.getElementById('tooltip').classList.remove('visible');
+        }
+
+        // Update statistics
+        function updateStats(data) {
+            if (data.metrics) {
+                document.getElementById('stat-nodes').textContent = data.metrics.num_nodes || 0;
+                document.getElementById('stat-edges').textContent = data.metrics.num_edges || 0;
+                document.getElementById('stat-density').textContent =
+                    ((data.metrics.density || 0) * 100).toFixed(1) + '%';
+                document.getElementById('stat-clustering').textContent =
+                    (data.metrics.avg_clustering || 0).toFixed(3);
+            }
+        }
+
+        // Update community legend
+        function updateCommunityLegend(communities) {
+            const container = document.getElementById('community-legend');
+
+            if (!communities || Object.keys(communities).length === 0) {
+                container.style.display = 'none';
+                return;
+            }
+
+            container.style.display = 'block';
+            container.innerHTML = '<h2>社区划分</h2>';
+
+            Object.entries(communities).forEach(([id, depts], index) => {
+                const color = COMMUNITY_COLORS[index % COMMUNITY_COLORS.length];
+                const item = document.createElement('div');
+                item.className = 'community-legend-item';
+                item.innerHTML = `
+                    <div class="community-color" style="background: ${color}"></div>
+                    <span>社区 ${parseInt(id) + 1}: ${depts.join(', ')}</span>
+                `;
+                container.appendChild(item);
+            });
+        }
+
+        // Zoom controls
+        function zoomIn() {
+            svg.transition().duration(300).call(zoom.scaleBy, 1.3);
+        }
+
+        function zoomOut() {
+            svg.transition().duration(300).call(zoom.scaleBy, 0.7);
+        }
+
+        function resetZoom() {
+            svg.transition().duration(300).call(zoom.transform, d3.zoomIdentity);
+        }
+
+        // Loading state
+        function showLoading(show) {
+            document.getElementById('loading').style.display = show ? 'block' : 'none';
+        }
+
+        // Error display
+        function showError(message) {
+            document.getElementById('error-container').innerHTML = `
+                <div class="error-message">${message}</div>
+            `;
+        }
+
+        function hideError() {
+            document.getElementById('error-container').innerHTML = '';
+        }
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            if (svg) {
+                const container = document.querySelector('.graph-container');
+                svg
+                    .attr('width', container.clientWidth)
+                    .attr('height', container.clientHeight);
+
+                if (simulation) {
+                    simulation.force('center', d3.forceCenter(
+                        container.clientWidth / 2,
+                        container.clientHeight / 2
+                    ));
+                    simulation.alpha(0.3).restart();
+                }
+            }
+        });
+
+        // Initialize on DOM ready
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
